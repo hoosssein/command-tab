@@ -19,6 +19,8 @@ public final class WindowTracker {
     private var elements: [ItemID: AXUIElement] = [:]
     private var observers: [Int32: AXObserver] = [:]
     private var observerRetries: [Int32: Int] = [:]
+    /// Apps whose observer is being set up on the AX queue.
+    private var pendingObservers = Set<Int32>()
     private var tokens: [NSObjectProtocol] = []
     private let queue = DispatchQueue(label: "app.commandtab.ax", qos: .userInteractive)
     private let ownPID = ProcessInfo.processInfo.processIdentifier
@@ -77,6 +79,7 @@ public final class WindowTracker {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
         observers = [:]
+        observerRetries = [:]
         refreshTimer?.invalidate()
         KitLog.windows.notice("window tracking stopped")
     }
@@ -147,6 +150,7 @@ public final class WindowTracker {
         if let observer = observers.removeValue(forKey: pid) {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
+        observerRetries[pid] = nil
         appMRU.remove(pid)
         windowMRU.removeAll { $0.pid == pid }
         windows.removeAll { $0.pid == pid }
@@ -176,20 +180,40 @@ public final class WindowTracker {
         appMRU.touch(id.pid)
     }
 
-    /// Watches one app for focus and window changes.
+    /// Watches one app for focus and window changes. The AX calls are IPC and can wait for a slow app
+    /// (up to the global timeout per call), so they run on `queue`, never on the main thread.
     private func observe(_ pid: Int32) {
-        guard observers[pid] == nil, pid != ownPID else { return }
-        var created: AXObserver?
-        guard AXObserverCreate(pid, axObserverCallback, &created) == .success, let observer = created else { return }
-        let app = AXUIElementCreateApplication(pid)
+        guard isStarted, observers[pid] == nil, !pendingObservers.contains(pid), pid != ownPID else { return }
+        pendingObservers.insert(pid)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
+        let refconBits = UInt(bitPattern: refcon)
+        queue.async { [weak self] in
+            let observer = WindowTracker.makeObserver(pid: pid, refcon: UnsafeMutableRawPointer(bitPattern: refconBits))
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.observerReady(pid: pid, box: observer) }
+            }
+        }
+    }
+
+    /// Runs on the AX queue. Returns nil when the app does not answer yet.
+    nonisolated private static func makeObserver(pid: Int32, refcon: UnsafeMutableRawPointer?) -> ObserverBox? {
+        var created: AXObserver?
+        guard AXObserverCreate(pid, axObserverCallback, &created) == .success, let observer = created else { return nil }
+        let app = AXUIElementCreateApplication(pid)
         let names = [kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification, kAXWindowCreatedNotification,
                      kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification]
         var added = 0
         for name in names where AXObserverAddNotification(observer, app, name as CFString, refcon) == .success {
             added += 1
         }
-        guard added > 0 else {
+        return added > 0 ? ObserverBox(observer: observer) : nil
+    }
+
+    private func observerReady(pid: Int32, box: ObserverBox?) {
+        pendingObservers.remove(pid)
+        let running = NSRunningApplication(processIdentifier: pid).map { !$0.isTerminated } ?? false
+        guard isStarted, running, observers[pid] == nil else { return }
+        guard let observer = box?.observer else {
             // A just-launched app may not answer yet. Try again a few times.
             let tries = observerRetries[pid, default: 0]
             if tries < 5 {
@@ -264,6 +288,11 @@ public final class WindowTracker {
     public func quit(pid: Int32) {
         _ = NSRunningApplication(processIdentifier: pid)?.terminate()
     }
+}
+
+/// Carries an observer from the AX queue to the main actor.
+private struct ObserverBox: @unchecked Sendable {
+    let observer: AXObserver
 }
 
 private func axObserverCallback(observer: AXObserver, element: AXUIElement, notification: CFString,

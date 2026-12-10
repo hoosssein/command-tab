@@ -7,6 +7,8 @@ import SwitcherKit
 /// sends keys through the real key router, checks the panel, writes a report and quits (0 = pass, 1 = fail).
 /// Timeline (seconds after launch): 2 permission window · 3 ⌘⇥ · 3.6 checks · 4 moves · 5–7 light screenshot ·
 /// 7.5 dark mode · 8–10 dark screenshot · 10.5 W closes a row · 11 Esc · 11.5 Settings · 12.5 quit.
+/// Steps run one after another, never out of order: a step starts at its time or, if the main thread was busy,
+/// 0.2 s after the step before it. Key commands run on the next main-queue turn, so checks after keys wait one turn.
 @MainActor
 final class SelfTest {
     static var reportPath: String? { ProcessInfo.processInfo.environment["COMMANDTAB_SELFTEST"] }
@@ -15,6 +17,8 @@ final class SelfTest {
     private let reportPath: String
     private var lines: [String] = []
     private var failures = 0
+    private var steps: [(at: Double, action: @MainActor () -> Void)] = []
+    private let start = Date()
 
     init(app: AppDelegate, reportPath: String) {
         self.app = app
@@ -120,6 +124,7 @@ final class SelfTest {
             self.expect(self.app.settings.isVisible, "Settings window opens")
         }
         step(12.5) { self.finish() }
+        runNext()
     }
 
     private func key(_ code: UInt16, _ key: Key) {
@@ -128,14 +133,28 @@ final class SelfTest {
     }
 
     private func step(_ seconds: Double, _ action: @escaping @MainActor () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
-            MainActor.assumeIsolated { action() }
+        steps.append((seconds, action))
+    }
+
+    /// Runs the next step at its time (or now, if late), then lets queued commands run before the step after it.
+    private func runNext() {
+        guard !steps.isEmpty else { return }
+        let next = steps.removeFirst()
+        // At least 0.2 s apart, so the panel's show delay (100 ms) has passed even when a step is late.
+        let wait = max(0.2, next.at - Date().timeIntervalSince(start))
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            MainActor.assumeIsolated {
+                next.action()
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self.runNext() }
+                }
+            }
         }
     }
 
-    /// Commands run on the next main-queue turn, so selection checks wait a moment.
+    /// Key commands run on the next main-queue turn (FIFO), so the check is queued behind them.
     private func expectSelected(_ index: Int, _ name: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 self.expect(self.switcher.model.selected == index, "\(name): selected=\(self.switcher.model.selected)")
             }

@@ -44,8 +44,9 @@ CGEvent tap ──► KeyMapping ──► KeyRouter (pure) ──► SwitcherCo
 
 ## Threads
 
-- Main thread: event tap, AX observers, notifications, all UI and state.
-- `app.commandtab.ax` serial queue: window enumeration, focus, close.
+- Main thread: event tap, AX observer callbacks, notifications, all UI and state. No AX calls that wait for
+  another app: the event tap runs here, so a busy main thread delays every key press on the Mac.
+- `app.commandtab.ax` serial queue: window enumeration, AX observer setup, focus, close.
 
 ## Health check (every second)
 
@@ -66,6 +67,8 @@ CGEvent tap ──► KeyMapping ──► KeyRouter (pure) ──► SwitcherCo
 - `COMMANDTAB_SELFTEST=<report file>` runs `Sources/CommandTab/SelfTest.swift` with sample rows (real app icons,
   fake windows). It checks: the permission window when the permission is missing, the panel is visible, on screen
   and at least 300 × 100 pt, row count, a smart title starts with `…`, moves through the real `KeyRouter`
-  (Tab, Shift, arrows), dark mode, Esc closes the panel, and Settings opens. Exit code 0 = pass.
+  (Tab, Shift, arrows), W removes a row, dark mode, Esc closes the panel, and Settings opens. Exit code 0 = pass.
+- Steps run strictly in order: a late step waits for the one before it. Checks after a key run one main-queue
+  turn later, after the key's commands.
 - CI runs it after bundling, takes screenshots (light and dark), and uploads the report and screenshots.
 - CI also starts a second copy and fails if it does not quit by itself.
