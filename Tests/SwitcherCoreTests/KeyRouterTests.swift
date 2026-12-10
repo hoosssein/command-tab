@@ -108,9 +108,9 @@ final class KeyRouterTests: XCTestCase {
         var r = router()
         _ = r.handle(down(tab.0, tab.1, cmd))
         XCTAssertEqual(r.handle(down(KeyCodes.left, .left, cmd)).commands, [.move(-1)])
-        XCTAssertEqual(r.handle(down(KeyCodes.up, .up, cmd)).commands, [.move(-1)])
+        XCTAssertEqual(r.handle(down(KeyCodes.up, .up, cmd)).commands, [.moveRow(-1)])
         XCTAssertEqual(r.handle(down(KeyCodes.right, .right, cmd)).commands, [.move(1)])
-        XCTAssertEqual(r.handle(down(KeyCodes.down, .down, cmd)).commands, [.move(1)])
+        XCTAssertEqual(r.handle(down(KeyCodes.down, .down, cmd)).commands, [.moveRow(1)])
     }
 
     func testWClosesAndQQuitsWithoutRepeat() {

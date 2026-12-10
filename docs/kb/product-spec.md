@@ -1,4 +1,4 @@
-# Product spec (0.1.0)
+# Product spec (0.1.1)
 
 Command Tab is a window switcher for macOS, like Alt-Tab on Windows.
 It lists **windows**, not apps. An app with no open window is never in the list.
@@ -25,8 +25,9 @@ The switcher stays open while the held keys stay down. Releasing one of them end
 | The shortcut's own key | Opens its list. | Moves to the next window. Tab and \` also move. |
 | ⌘⇧ (press Shift) | Nothing. The key goes to the app as usual. | Moves one step back. |
 | ⌘⇧⇥ or ⌘⇧\` | Nothing. | Moves one step back (Shift reverses the direction). |
-| ⌘ + ← or ↑ | Nothing (passes to the app). | Moves one step back. |
-| ⌘ + → or ↓ | Nothing (passes to the app). | Moves one step forward. |
+| ⌘ + ← | Nothing (passes to the app). | Moves one step back. |
+| ⌘ + → | Nothing (passes to the app). | Moves one step forward. |
+| ⌘ + ↑ or ↓ | Nothing (passes to the app). | List: one step back or forward. Tiles: one row of tiles up or down (see section 4). |
 | ⌘W | Normal ⌘W in the app. | Closes the selected window. The list stays open. |
 | ⌘Q | Normal ⌘Q in the app. | Quits the app of the selected window. Its windows leave the list. The list stays open. |
 | Esc (⌘ still held) | Nothing. | Closes the switcher. Focus does not change. |
@@ -35,6 +36,7 @@ The switcher stays open while the held keys stay down. Releasing one of them end
 | Click a row | – | Focuses that window and closes the switcher. |
 
 - Moving wraps around: next after the last row is the first row, and back from the first row is the last row.
+- Click a tile works like clicking a row.
 - Holding Tab repeats the move. Holding W or Q does not repeat the close or the quit.
 - Any other key pressed while the switcher is open does nothing. It does not reach the app.
 - While Command Tab runs, the native shortcuts that use the same keys as an active shortcut are turned off:
@@ -59,7 +61,7 @@ The filters are set per shortcut.
   shows all windows turns it off, these apps are listed after all windows, with "No open windows" on the second
   line. ⌘W does nothing on them; ⌘Q quits them. Shortcuts that show the current app's windows never list them.
 - Never listed: panels, palettes, tooltips, windows smaller than 40 × 40 points, and Command Tab itself.
-- 0.1.0 lists only windows on the current Space (plus minimized ones). See [stack.md](stack.md), "Known limits".
+- Only windows on the current Space are listed (plus minimized ones). See [stack.md](stack.md), "Known limits".
 
 ## 3. Order and the first selection
 
@@ -83,15 +85,40 @@ The filters are set per shortcut.
 - Appears in the middle of the screen that has the mouse pointer.
 - Appears after a short delay (setting **Show the list after**, default 100 ms). If ⌘ is released before that,
   the switch happens without showing the panel. This avoids a flash on a quick ⌘⇥.
-- One row per window, top to bottom:
-  - the app icon (32 pt),
+- Two settings change its look (see [configuration.md](configuration.md), "General"): **Layout** and **Picture**.
+- A window with an empty title shows the app name as its title.
+- The selected item has the system accent color as its background and white text.
+- The panel does not take focus from the current app.
+- When items are removed (⌘W, ⌘Q), the selection stays at the same position, so the next window is selected.
+
+**Layout: List** (default)
+- One row per window, top to bottom, 620 pt wide:
+  - the picture (app icon 32 pt, or a 72 × 45 pt screenshot),
   - the window title on the first line (smart title, section 5),
   - the app name on the second line, plus "Minimized" or "Hidden" when that applies.
-- A window with an empty title shows the app name on the first line.
-- The selected row has the system accent color as its background and white text.
 - At most 10 rows are visible (setting **Rows visible**). The list scrolls to keep the selected row visible.
-- The panel does not take focus from the current app.
-- When rows are removed (⌘W, ⌘Q), the selection stays at the same position, so the next window is selected.
+
+**Layout: Large tiles, side by side**
+- Like the macOS app switcher: one tile per window, side by side, in the order of the list.
+- A tile has a large picture (app icon 96 pt, or a 208 × 130 pt screenshot) and the smart title under it.
+- Minimized windows and windows of hidden apps have a fainter picture.
+- When the tiles do not fit in 90% of the screen width, they wrap into more rows. Rows are balanced: 9 tiles
+  with room for 8 give 5 + 4. The tiles fill the rows from the top left.
+- When the rows do not fit in 90% of the screen height, the tiles scroll to keep the selected one visible.
+- ↑ and ↓ move one row up or down and keep the column. They wrap from the last row to the first row.
+  If the row below is shorter, they go to its last tile. With only one row, they move one tile, like ← and →.
+
+**Picture: App icon** (default)
+- The app's icon.
+
+**Picture: Window screenshot**
+- A screenshot of the window, with the app icon on its corner. It needs the Screen Recording permission
+  (section 11).
+- The app icon is shown in the same space when there is no screenshot: no permission, a minimized window,
+  a window of a hidden app, or a screenshot that is not ready yet.
+- Screenshots are taken only while the panel is visible, front windows first. Each one appears when it is
+  ready. The last screenshot of each window is kept in memory, so the next session shows it at once and then
+  replaces it with a new one.
 
 ## 5. Smart titles
 
@@ -137,3 +164,13 @@ Command Tab cannot see ⌘⇥ then, so it turns the native switcher back on unti
 ## 10. Single instance
 
 Only one Command Tab runs at a time. A second launch asks the running one to show Settings and quits.
+
+## 11. Screen Recording permission
+
+- Needed only when **Picture** is **Window screenshot**. Nothing else uses it.
+- When that setting is chosen and the permission is missing, macOS asks for it (the first time only).
+  Settings shows the state and an **Open System Settings** button.
+- Without it, the switcher works as usual and shows app icons.
+- macOS may ask from time to time whether Command Tab can still record the screen. macOS may also ask you to
+  quit and reopen Command Tab after you turn it on.
+- Builds are ad-hoc signed, so macOS may forget this permission after an update, like the Accessibility one.

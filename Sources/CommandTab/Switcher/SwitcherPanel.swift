@@ -38,16 +38,19 @@ final class SwitcherPanel {
     var frame: NSRect { window.frame }
 
     func show() {
-        place(keepCenter: false)
+        let visible = Self.visibleFrameWithMouse()
+        // The tiles layout fits its columns to this screen, so set it before the size is read.
+        model.screenSize = visible.size
+        place(center: NSPoint(x: visible.midX, y: visible.midY))
         window.orderFrontRegardless()
         window.invalidateShadow()
         Log.switcher.notice("panel shown: \(self.model.rows.count) rows, frame \(self.window.frame.logText, privacy: .public)")
     }
 
-    /// Fits the panel to a new row count while it is visible, keeping its center.
+    /// Fits the panel to a new row count or layout while it is visible, keeping its center.
     func updateSize() {
         guard window.isVisible else { return }
-        place(keepCenter: true)
+        place(center: NSPoint(x: window.frame.midX, y: window.frame.midY))
         window.invalidateShadow()
     }
 
@@ -55,17 +58,14 @@ final class SwitcherPanel {
         window.orderOut(nil)
     }
 
-    private func place(keepCenter: Bool) {
+    private static func visibleFrameWithMouse() -> NSRect {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens.first
+        return screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    }
+
+    private func place(center: NSPoint) {
         let size = model.panelSize
-        let center: NSPoint
-        if keepCenter {
-            center = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        } else {
-            let mouse = NSEvent.mouseLocation
-            let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens.first
-            let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-            center = NSPoint(x: visible.midX, y: visible.midY)
-        }
         let frame = NSRect(x: (center.x - size.width / 2).rounded(), y: (center.y - size.height / 2).rounded(),
                            width: size.width, height: size.height)
         window.setFrame(frame, display: true)

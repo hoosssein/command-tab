@@ -34,6 +34,7 @@ targets += [
             .linkedFramework("AppKit"),
             .linkedFramework("ApplicationServices"),
             .linkedFramework("CoreGraphics"),
+            .linkedFramework("ScreenCaptureKit"),
         ]
     ),
     .executableTarget(

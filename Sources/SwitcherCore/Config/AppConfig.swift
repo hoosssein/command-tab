@@ -111,23 +111,45 @@ extension Modifiers: Codable {
     }
 }
 
+/// Model layer: how the switcher panel places its items (docs/kb/product-spec.md section 4).
+public enum PanelLayout: String, Codable, Sendable, CaseIterable {
+    /// One row per window, top to bottom.
+    case list
+    /// Large tiles side by side, like the macOS app switcher. More rows when they do not fit the screen.
+    case horizontal
+}
+
+/// Model layer: the picture of each item.
+public enum PreviewStyle: String, Codable, Sendable, CaseIterable {
+    case appIcon
+    /// A screenshot of the window, with the app icon on its corner. Needs the Screen Recording permission;
+    /// without it (and for minimized windows) the app icon is shown.
+    case screenshot
+}
+
 /// Model layer: the whole configuration (docs/kb/configuration.md). One JSON document.
 public struct AppConfig: Codable, Equatable, Sendable {
     public var shortcuts: [ShortcutConfig]
     /// Milliseconds between opening a session and showing the panel. 0 = at once.
     public var showDelayMs: Int
+    /// Rows visible in the list layout. The tiles layout fits the screen instead.
     public var maxVisibleRows: Int
     public var showMenuBarIcon: Bool
+    public var layout: PanelLayout
+    public var preview: PreviewStyle
 
     public static let showDelayRange = 0...1000
     public static let visibleRowsRange = 4...20
 
     public init(shortcuts: [ShortcutConfig] = [.allWindows, .appWindows], showDelayMs: Int = 100,
-                maxVisibleRows: Int = 10, showMenuBarIcon: Bool = true) {
+                maxVisibleRows: Int = 10, showMenuBarIcon: Bool = true, layout: PanelLayout = .list,
+                preview: PreviewStyle = .appIcon) {
         self.shortcuts = shortcuts
         self.showDelayMs = showDelayMs
         self.maxVisibleRows = maxVisibleRows
         self.showMenuBarIcon = showMenuBarIcon
+        self.layout = layout
+        self.preview = preview
         clamp()
     }
 
@@ -160,7 +182,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case shortcuts, showDelayMs, maxVisibleRows, showMenuBarIcon
+        case shortcuts, showDelayMs, maxVisibleRows, showMenuBarIcon, layout, preview
     }
 
     public init(from decoder: Decoder) throws {
@@ -170,6 +192,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
         showDelayMs = try c.decodeIfPresent(Int.self, forKey: .showDelayMs) ?? d.showDelayMs
         maxVisibleRows = try c.decodeIfPresent(Int.self, forKey: .maxVisibleRows) ?? d.maxVisibleRows
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? d.showMenuBarIcon
+        // An unknown value (for example from a newer version) uses the default.
+        layout = (try? c.decodeIfPresent(PanelLayout.self, forKey: .layout)) ?? d.layout
+        preview = (try? c.decodeIfPresent(PreviewStyle.self, forKey: .preview)) ?? d.preview
         clamp()
     }
 }

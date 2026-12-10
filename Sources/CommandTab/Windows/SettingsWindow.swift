@@ -65,6 +65,7 @@ struct SettingsView: View {
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var permissionGranted = AccessibilityPermission.isGranted
+    @State private var screenRecordingGranted = ScreenRecordingPermission.isGranted
     let onChange: (AppConfig) -> Void
     let onRecording: (Bool) -> Void
 
@@ -101,8 +102,34 @@ struct SettingsView: View {
             } header: {
                 Text("Shortcuts")
             } footer: {
-                Text("While the list is open: Shift, ← or ↑ go back. → or ↓ go forward. W closes the window. Q quits the app. Esc closes the list. Release the held key to switch.")
+                Text("While the list is open: Shift or ← goes back. → goes forward. ↑ and ↓ move up and down. W closes the window. Q quits the app. Esc closes the list. Release the held key to switch.")
                     .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Picker("Layout", selection: $config.layout) {
+                    Text("List").tag(PanelLayout.list)
+                    Text("Large tiles, side by side").tag(PanelLayout.horizontal)
+                }
+                Picker("Picture", selection: $config.preview) {
+                    Text("App icon").tag(PreviewStyle.appIcon)
+                    Text("Window screenshot").tag(PreviewStyle.screenshot)
+                }
+                .onChange(of: config.preview) { _, new in
+                    // The system asks for the permission the first time.
+                    if new == .screenshot && !ScreenRecordingPermission.isGranted {
+                        screenRecordingGranted = ScreenRecordingPermission.request()
+                    }
+                }
+                if config.layout == .list {
+                    Stepper(value: $config.maxVisibleRows, in: AppConfig.visibleRowsRange) {
+                        Text("Rows visible: \(config.maxVisibleRows)")
+                    }
+                }
+            } header: {
+                Text("Look")
+            } footer: {
+                Text(lookHelp).foregroundStyle(.secondary)
             }
 
             Section("General") {
@@ -113,9 +140,6 @@ struct SettingsView: View {
                     if !Self.delays.contains(where: { $0.ms == config.showDelayMs }) {
                         Text("\(config.showDelayMs) ms").tag(config.showDelayMs)
                     }
-                }
-                Stepper(value: $config.maxVisibleRows, in: AppConfig.visibleRowsRange) {
-                    Text("Rows visible: \(config.maxVisibleRows)")
                 }
                 Toggle("Show icon in menu bar", isOn: $config.showMenuBarIcon)
                 Toggle("Open at login", isOn: $openAtLogin)
@@ -136,6 +160,20 @@ struct SettingsView: View {
                         NSWorkspace.shared.open(AccessibilityPermission.settingsURL)
                     }
                 }
+                if config.preview == .screenshot {
+                    HStack {
+                        Image(systemName: screenRecordingGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(screenRecordingGranted ? .green : .orange)
+                        Text(screenRecordingGranted
+                             ? "Screen Recording permission is on."
+                             : "Screen Recording permission is missing. App icons are shown instead of screenshots.")
+                        Spacer()
+                        Button("Open System Settings") {
+                            ScreenRecordingPermission.request()
+                            NSWorkspace.shared.open(ScreenRecordingPermission.settingsURL)
+                        }
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -143,7 +181,18 @@ struct SettingsView: View {
         .onChange(of: config) { _, new in onChange(new) }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
             permissionGranted = AccessibilityPermission.isGranted
+            screenRecordingGranted = ScreenRecordingPermission.isGranted
         }
+    }
+
+    private var lookHelp: String {
+        var text = config.layout == .list
+            ? "List: one row per window."
+            : "Large tiles: side by side, like the macOS app switcher. More rows when they do not fit the screen."
+        if config.preview == .screenshot {
+            text += " Window screenshots need the Screen Recording permission. Minimized windows show the app icon."
+        }
+        return text
     }
 
     private func remove(_ id: String) {

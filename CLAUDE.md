@@ -25,7 +25,7 @@ When you change behavior or a default, update the KB page in the same change.
 ```bash
 swift build                      # debug build (macOS: all targets; Linux: SwitcherCore + tests only)
 swift test                       # runs SwitcherCoreTests
-scripts/bundle.sh 0.1.0          # creates build/Command Tab.app and build/CommandTab-0.1.0.zip (macOS only)
+scripts/bundle.sh 0.1.1          # creates build/Command Tab.app and build/CommandTab-0.1.1.zip (macOS only)
 COMMANDTAB_SELFTEST=/tmp/selftest.txt "build/Command Tab.app/Contents/MacOS/CommandTab"   # UI smoke test (macOS)
 log show --last 30m --info --predicate 'subsystem == "app.commandtab.CommandTab"'        # app logs
 ```

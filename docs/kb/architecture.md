@@ -42,11 +42,24 @@ CGEvent tap ──► KeyMapping ──► KeyRouter (pure) ──► SwitcherCo
   and every focus done by Command Tab.
 - Windows closed or apps quit from the switcher leave the rows at once and stay out until the session ends.
 
+## Window screenshots
+
+- Only when **Picture** is **Window screenshot** (`AppConfig.preview`).
+- `WindowCapture` (`Sources/SwitcherKit/WindowCapture.swift`, data layer) lists shareable windows once per
+  capture with ScreenCaptureKit, then takes one screenshot per window with a single-window filter, front windows
+  first, at most the picture size × the screen scale. It keeps the last image per window number.
+- `SwitcherController` (`Sources/CommandTab/Switcher/SwitcherController.swift`, controller) shows the kept images
+  when a session opens, starts a capture when the panel becomes visible (not on a quick ⌘⇥ that never shows it),
+  captures new windows after a refresh, and cancels the capture when the session ends.
+- Only real window ids are captured: not minimized windows, not windows of hidden apps, not the hash fallback ids.
+- Images of windows that are gone are dropped when a session opens.
+
 ## Threads
 
 - Main thread: event tap, AX observer callbacks, notifications, all UI and state. No AX calls that wait for
   another app: the event tap runs here, so a busy main thread delays every key press on the Mac.
 - `app.commandtab.ax` serial queue: window enumeration, AX observer setup, focus, close.
+- Swift concurrency (off the main actor): ScreenCaptureKit calls. Each image is handed to the main actor.
 
 ## Health check (every second)
 
@@ -68,7 +81,10 @@ CGEvent tap ──► KeyMapping ──► KeyRouter (pure) ──► SwitcherCo
   fake windows). It checks: the permission window when the permission is missing, the panel is visible, on screen
   and at least 300 × 100 pt, row count, a smart title starts with `…`, moves through the real `KeyRouter`
   (Tab, Shift, arrows), W removes a row, dark mode, Esc closes the panel, and Settings opens. Exit code 0 = pass.
+- It then switches to the tiles layout with drawn sample screenshots (without saving the settings file) and checks:
+  the panel is wider than tall and matches the computed size, the grid shape, the screenshot count, and that ↑ and ↓
+  move one row of tiles.
 - Steps run strictly in order: a late step waits for the one before it. Checks after a key run one main-queue
   turn later, after the key's commands.
-- CI runs it after bundling, takes screenshots (light and dark), and uploads the report and screenshots.
+- CI runs it after bundling, takes screenshots (light list, dark list, tiles), and uploads the report and screenshots.
 - CI also starts a second copy and fails if it does not quit by itself.

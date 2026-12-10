@@ -39,6 +39,29 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(Selection.moved(0, by: 1, count: 0), 0)
     }
 
+    func testMoveByRowKeepsTheColumnAndWraps() {
+        // 3 columns, 8 items:  0 1 2 / 3 4 5 / 6 7
+        XCTAssertEqual(Selection.movedByRow(1, by: 1, count: 8, columns: 3), 4)
+        XCTAssertEqual(Selection.movedByRow(4, by: 1, count: 8, columns: 3), 7)
+        XCTAssertEqual(Selection.movedByRow(7, by: 1, count: 8, columns: 3), 1)
+        XCTAssertEqual(Selection.movedByRow(1, by: -1, count: 8, columns: 3), 7)
+        XCTAssertEqual(Selection.movedByRow(3, by: -1, count: 8, columns: 3), 0)
+    }
+
+    func testMoveByRowGoesToTheLastItemOfAShortRow() {
+        // 0 1 2 / 3 4 5 / 6 7: column 2 has no item in the last row.
+        XCTAssertEqual(Selection.movedByRow(5, by: 1, count: 8, columns: 3), 7)
+        XCTAssertEqual(Selection.movedByRow(2, by: -1, count: 8, columns: 3), 7)
+    }
+
+    func testMoveByRowWithOneRowMovesOneItem() {
+        XCTAssertEqual(Selection.movedByRow(1, by: 1, count: 4, columns: 4), 2)
+        XCTAssertEqual(Selection.movedByRow(0, by: -1, count: 4, columns: 6), 3)
+        // A list is one column: a row is one item.
+        XCTAssertEqual(Selection.movedByRow(2, by: 1, count: 3, columns: 1), 0)
+        XCTAssertEqual(Selection.movedByRow(0, by: 1, count: 0, columns: 3), 0)
+    }
+
     func testAfterRemoval() {
         // Removing the selected row selects the row that took its place.
         XCTAssertEqual(Selection.afterRemoval(selected: 1, removed: [1], oldCount: 4), 1)
@@ -51,12 +74,34 @@ final class SelectionTests: XCTestCase {
     }
 }
 
+final class TileGridTests: XCTestCase {
+    func testOneRowWhenTheyFit() {
+        XCTAssertEqual(TileGrid.shape(count: 5, maxColumns: 8), GridShape(columns: 5, rows: 1))
+        XCTAssertEqual(TileGrid.shape(count: 0, maxColumns: 8), GridShape(columns: 0, rows: 0))
+    }
+
+    func testRowsAreBalanced() {
+        XCTAssertEqual(TileGrid.shape(count: 9, maxColumns: 8), GridShape(columns: 5, rows: 2))
+        XCTAssertEqual(TileGrid.shape(count: 6, maxColumns: 3), GridShape(columns: 3, rows: 2))
+        XCTAssertEqual(TileGrid.shape(count: 7, maxColumns: 1), GridShape(columns: 1, rows: 7))
+    }
+
+    func testFitting() {
+        // 3 tiles of 100 with 10 between need 320.
+        XCTAssertEqual(TileGrid.fitting(320, itemLength: 100, spacing: 10), 3)
+        XCTAssertEqual(TileGrid.fitting(319, itemLength: 100, spacing: 10), 2)
+        XCTAssertEqual(TileGrid.fitting(50, itemLength: 100, spacing: 10), 1)
+    }
+}
+
 final class ConfigTests: XCTestCase {
     func testDefaults() {
         let c = AppConfig.default
         XCTAssertEqual(c.showDelayMs, 100)
         XCTAssertEqual(c.maxVisibleRows, 10)
         XCTAssertTrue(c.showMenuBarIcon)
+        XCTAssertEqual(c.layout, .list)
+        XCTAssertEqual(c.preview, .appIcon)
         XCTAssertEqual(c.shortcuts.map(\.id), ["all-windows", "app-windows"])
         XCTAssertEqual(c.shortcuts[0].keysText, "⌘ Tab")
         XCTAssertEqual(c.shortcuts[1].keysText, "⌘ `")
@@ -67,6 +112,8 @@ final class ConfigTests: XCTestCase {
     func testRoundTrip() throws {
         var c = AppConfig.default
         c.showDelayMs = 0
+        c.layout = .horizontal
+        c.preview = .screenshot
         var extra = ShortcutConfig.newShortcut()
         extra.onlyOpenWindows = false
         c.shortcuts.append(extra)
@@ -88,6 +135,19 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(s.shortcuts[0].modifiers, .option)
         XCTAssertEqual(s.shortcuts[0].keyLabel, "Tab")
         XCTAssertTrue(s.shortcuts[0].onlyOpenWindows)
+    }
+
+    func testLayoutAndPreviewKeys() throws {
+        let c = try ConfigStore.decode(Data("{\"layout\": \"horizontal\", \"preview\": \"screenshot\"}".utf8))
+        XCTAssertEqual(c.layout, .horizontal)
+        XCTAssertEqual(c.preview, .screenshot)
+        let json = String(decoding: try ConfigStore.encode(c), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"layout\" : \"horizontal\""), json)
+        // Unknown values use the defaults and keep the other settings.
+        let u = try ConfigStore.decode(Data("{\"layout\": \"cube\", \"preview\": 3, \"showDelayMs\": 0}".utf8))
+        XCTAssertEqual(u.layout, .list)
+        XCTAssertEqual(u.preview, .appIcon)
+        XCTAssertEqual(u.showDelayMs, 0)
     }
 
     func testValuesAreClamped() throws {

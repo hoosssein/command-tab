@@ -6,7 +6,8 @@ import SwitcherKit
 /// Run the app with `COMMANDTAB_SELFTEST=<report file>`. It uses sample rows (real app icons, fake windows),
 /// sends keys through the real key router, checks the panel, writes a report and quits (0 = pass, 1 = fail).
 /// Timeline (seconds after launch): 2 permission window · 3 ⌘⇥ · 3.6 checks · 4 moves · 5–7 light screenshot ·
-/// 7.5 dark mode · 8–10 dark screenshot · 10.5 W closes a row · 11 Esc · 11.5 Settings · 12.5 quit.
+/// 7.5 dark mode · 8–10 dark screenshot · 10.5 W closes a row · 11 Esc · 11.6 tiles with screenshots ·
+/// 12.5–15 tiles screenshot · 15 Esc · 15.3 Settings · 16.7 quit.
 /// Steps run one after another, never out of order: a step starts at its time or, if the main thread was busy,
 /// 0.2 s after the step before it. Key commands run on the next main-queue turn, so checks after keys wait one turn.
 @MainActor
@@ -116,15 +117,87 @@ final class SelfTest {
             self.expect(!self.switcher.panelIsVisible && !self.switcher.isOpen, "Esc closes the panel")
             _ = self.switcher.handle(.modifiersChanged([]))
             NSApp.appearance = nil
+            // Tiles with window screenshots (drawn samples). Applied without saving the settings file.
+            var tiles = self.app.settings.config
+            tiles.layout = .horizontal
+            tiles.preview = .screenshot
+            self.switcher.apply(tiles)
+            self.switcher.testThumbnails = SelfTest.sampleThumbnails()
+        }
+        step(11.6) {
+            _ = self.switcher.handle(.modifiersChanged(.command))
+            let swallowed = self.switcher.handle(.keyDown(code: KeyCodes.tab, key: .tab, modifiers: .command, isRepeat: false))
+            self.expect(swallowed, "⌘⇥ opens the tiles")
+        }
+        step(12.2) {
+            let model = self.switcher.model
+            let frame = self.switcher.panelFrame
+            let size = model.panelSize
+            let grid = model.grid
+            self.expect(self.switcher.panelIsVisible && frame.size == size && size.width > size.height,
+                        "tiles panel visible: frame=\(NSStringFromRect(frame))")
+            self.expect(model.rows.count == SelfTest.sampleItems.count && grid.columns >= 2,
+                        "tiles grid: \(grid.columns) columns × \(grid.rows) rows")
+            let expected = SelfTest.sampleItems.filter { !$0.isMinimized }.count
+            self.expect(model.thumbnails.count == expected, "screenshots shown: \(model.thumbnails.count)")
+        }
+        step(12.5) {
+            let grid = self.switcher.model.grid
+            self.key(KeyCodes.down, .down)
+            self.expectSelected(grid.rows > 1 ? 1 + grid.columns : 2, "↓ moves one row of tiles down")
+        }
+        step(12.8) {
+            self.key(KeyCodes.up, .up)
+            self.expectSelected(1, "↑ moves one row of tiles up")
+        }
+        step(15) {
+            self.key(KeyCodes.escape, .escape)
+        }
+        step(15.3) {
+            self.expect(!self.switcher.panelIsVisible && !self.switcher.isOpen, "Esc closes the tiles")
+            _ = self.switcher.handle(.modifiersChanged([]))
+            self.switcher.testThumbnails = nil
+            self.switcher.apply(self.app.settings.config)
             // The second launch from CI may already have opened Settings; close it to test opening.
             self.app.settings.close()
             self.app.settings.show()
         }
-        step(11.8) {
+        step(16) {
             self.expect(self.app.settings.isVisible, "Settings window opens")
         }
-        step(12.5) { self.finish() }
+        step(16.7) { self.finish() }
         runNext()
+    }
+
+    /// Drawn stand-ins for window screenshots, one per sample window that is not minimized.
+    static func sampleThumbnails() -> [ItemID: NSImage] {
+        var images: [ItemID: NSImage] = [:]
+        for (index, item) in sampleItems.enumerated() where !item.isMinimized {
+            images[item.id] = sampleWindowImage(hue: CGFloat(index) / CGFloat(sampleItems.count), wide: index % 2 == 0)
+        }
+        return images
+    }
+
+    /// A window-like picture: a title bar with three dots and a few lines of "text".
+    private static func sampleWindowImage(hue: CGFloat, wide: Bool) -> NSImage {
+        let size = NSSize(width: wide ? 480 : 360, height: 300)
+        return NSImage(size: size, flipped: true) { rect in
+            NSColor(calibratedHue: hue, saturation: 0.18, brightness: 0.98, alpha: 1).setFill()
+            rect.fill()
+            NSColor(white: 0.86, alpha: 1).setFill()
+            NSRect(x: 0, y: 0, width: rect.width, height: 28).fill()
+            for (i, color) in [NSColor.systemRed, NSColor.systemYellow, NSColor.systemGreen].enumerated() {
+                color.setFill()
+                NSBezierPath(ovalIn: NSRect(x: 12 + CGFloat(i) * 20, y: 8, width: 12, height: 12)).fill()
+            }
+            NSColor(calibratedHue: hue, saturation: 0.55, brightness: 0.6, alpha: 1).setFill()
+            for line in 0..<7 {
+                let width = rect.width * (line % 3 == 2 ? 0.45 : 0.8)
+                NSBezierPath(roundedRect: NSRect(x: 24, y: 52 + CGFloat(line) * 32, width: width, height: 12),
+                             xRadius: 6, yRadius: 6).fill()
+            }
+            return true
+        }
     }
 
     private func key(_ code: UInt16, _ key: Key) {

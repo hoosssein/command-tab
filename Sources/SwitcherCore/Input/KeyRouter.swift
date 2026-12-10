@@ -60,8 +60,10 @@ public struct ShortcutTrigger: Sendable, Equatable {
 public enum SwitcherCommand: Sendable, Equatable {
     /// Open the switcher for the shortcut with this id.
     case open(shortcutID: String)
-    /// Move the selection by this many rows (+1 next, -1 back).
+    /// Move the selection by this many items (+1 next, -1 back).
     case move(Int)
+    /// Move up (-1) or down (+1): one item in the list layout, one grid row in the tiles layout.
+    case moveRow(Int)
     /// Focus the selected row and close.
     case confirm
     /// Close without changing focus.
@@ -158,10 +160,14 @@ public struct KeyRouter: Sendable {
             return KeyDecision(swallow: true, commands: [.move(back ? -1 : 1)])
         }
         switch key {
-        case .left, .up:
+        case .left:
             return KeyDecision(swallow: true, commands: [.move(-1)])
-        case .right, .down:
+        case .right:
             return KeyDecision(swallow: true, commands: [.move(1)])
+        case .up:
+            return KeyDecision(swallow: true, commands: [.moveRow(-1)])
+        case .down:
+            return KeyDecision(swallow: true, commands: [.moveRow(1)])
         case .escape:
             self.session = nil
             return KeyDecision(swallow: true, commands: [.cancel])

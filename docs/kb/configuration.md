@@ -9,11 +9,16 @@ The model is `AppConfig` and `ShortcutConfig` in `Sources/SwitcherCore/Config/Ap
 | Key | Settings label | Allowed values | Default |
 | --- | --- | --- | --- |
 | `showDelayMs` | Show the list after | 0 to 1000 (ms). The UI offers Immediately, 0.1, 0.2, 0.3 and 0.5 s. | `100` |
-| `maxVisibleRows` | Rows visible | 4 to 20 | `10` |
+| `maxVisibleRows` | Rows visible (shown for the List layout) | 4 to 20 | `10` |
 | `showMenuBarIcon` | Show icon in menu bar | `true`, `false` | `true` |
+| `layout` | Layout | `"list"` (List), `"horizontal"` (Large tiles, side by side) | `"list"` |
+| `preview` | Picture | `"appIcon"` (App icon), `"screenshot"` (Window screenshot; needs Screen Recording) | `"appIcon"` |
 | `shortcuts` | Shortcuts | A list, see below. At least one in the UI. | ⌘⇥ and ⌘\` (below) |
 
 Not in the file: **Open at login** uses `SMAppService.mainApp`; macOS stores it.
+
+Settings groups **Layout**, **Picture** and **Rows visible** under **Look**. An unknown `layout` or `preview` value
+(for example from a newer version) uses the default. See [product-spec.md](product-spec.md) section 4.
 
 ## Shortcuts
 
@@ -39,7 +44,9 @@ Esc cancels. While recording, the switcher ignores all keys.
 
 ```json
 {
+  "layout" : "list",
   "maxVisibleRows" : 10,
+  "preview" : "appIcon",
   "shortcuts" : [
     {
       "enabled" : true,

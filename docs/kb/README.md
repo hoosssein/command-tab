@@ -8,7 +8,7 @@ Code must match it. When behavior changes, update the matching page in the same 
 | [product-spec.md](product-spec.md) | Features and exact behavior: shortcuts, the list, ordering, smart titles, close and quit, look, menu bar, permission. |
 | [configuration.md](configuration.md) | Every setting, its allowed values and its default. |
 | [architecture.md](architecture.md) | Modules, data flow, key handling, window tracking, threads, logging, UI smoke test. |
-| [stack.md](stack.md) | Technology choices and why. Private APIs used. Known limits of 0.1.0. |
+| [stack.md](stack.md) | Technology choices and why. Private APIs used. Known limits. |
 
 ## Glossary
 
