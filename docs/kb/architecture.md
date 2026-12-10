@@ -1,0 +1,71 @@
+# Architecture
+
+```
+CGEvent tap ──► KeyMapping ──► KeyRouter (pure) ──► SwitcherController ──► SwitcherModel ──► SwitcherView (panel)
+ (data)          (data)        (model)               (controller, UI)        (UI state)
+                                                         │      ▲
+                                    focus / close / quit │      │ windows + MRU order
+                                                         ▼      │
+                                                    WindowTracker ◄── NSWorkspace + AXObserver notifications
+                                                     (data)      ──► WindowEnumerator (AX, background queue)
+```
+
+## Modules (SwiftPM targets)
+
+| Target | Layer | Contents | Platform |
+| --- | --- | --- | --- |
+| `SwitcherCore` | model / domain | `SwitcherItem`, `MRUList`, `ListBuilder` (order, filters, first selection), `KeyRouter` (key state machine), `Selection`, `TitleShortener`, `AppConfig`, `ConfigStore`. Foundation only. | macOS and Linux |
+| `SwitcherKit` | data | `EventTap`, `KeyMapping`, `NativeHotkeys`, `AccessibilityPermission`, AX helpers, `WindowEnumerator`, `WindowTracker` (MRU tracking, focus, close, quit), `PrivateAPI`. | macOS |
+| `CommandTab` | UI (executable) | App entry, `SwitcherController`, `SwitcherModel`, `SwitcherPanel`, `SwitcherView`, status item, permission and settings windows, self-test. | macOS |
+| `SwitcherCoreTests` | tests | Unit tests for `SwitcherCore`. | macOS and Linux |
+
+## Key handling
+
+1. The event tap (main run loop) gets every key down, key up and modifier change.
+2. `KeyMapping` turns the `CGEvent` into a `KeyEvent` (key code, `Key`, modifiers, repeat). W and Q are read
+   from the typed character, so they follow the keyboard layout.
+3. `KeyRouter.handle` returns a `KeyDecision`: swallow or pass, plus commands (`open`, `move`, `confirm`, `cancel`,
+   `closeWindow`, `quitApp`). It remembers which key downs it swallowed, so it also swallows their key ups.
+   Modifier changes are never swallowed, so apps always see ⌘ and Shift go up.
+4. The tap returns at once. The controller runs the commands on the next main-queue turn, so the tap never blocks
+   (macOS turns off a slow tap; the tap turns itself back on when that happens).
+
+## Window tracking
+
+- `WindowTracker` keeps the last window snapshot, the window MRU list and the app MRU list (main actor).
+- Snapshots are built by `WindowEnumerator` on a serial background queue (AX calls are IPC and can block).
+  The AX messaging timeout is 0.25 s, so a hung app cannot stall the list.
+- A refresh runs at start, 0.3 s after any focus, launch, quit, hide or window notification, and when the switcher
+  opens. The switcher opens at once from the last snapshot; when the new snapshot lands, the rows update and the
+  selection stays on the same window.
+- MRU updates: app activation (then its focused window), AX focused/main window changed in the frontmost app,
+  and every focus done by Command Tab.
+- Windows closed or apps quit from the switcher leave the rows at once and stay out until the session ends.
+
+## Threads
+
+- Main thread: event tap, AX observers, notifications, all UI and state.
+- `app.commandtab.ax` serial queue: window enumeration, focus, close.
+
+## Health check (every second)
+
+- Permission lost → stop the tap, turn the native switcher back on, show the permission window.
+- Permission granted and tap not running → start.
+- Secure input on → native switcher on. Secure input off → native switcher off again.
+
+## Logging
+
+- Apple unified logging, subsystem `app.commandtab.CommandTab`, categories `app`, `keys`, `switcher`, `windows`
+  (`Sources/CommandTab/Support/Log.swift`, `Sources/SwitcherKit/KitLog.swift`).
+- Logged: launch, permission state, tap start and stop, native switcher on and off, session open (mode, row count),
+  refresh counts and time. Never window titles or app names.
+- Collect: `log show --last 30m --info --predicate 'subsystem == "app.commandtab.CommandTab"'`.
+
+## UI smoke test
+
+- `COMMANDTAB_SELFTEST=<report file>` runs `Sources/CommandTab/SelfTest.swift` with sample rows (real app icons,
+  fake windows). It checks: the permission window when the permission is missing, the panel is visible, on screen
+  and at least 300 × 100 pt, row count, a smart title starts with `…`, moves through the real `KeyRouter`
+  (Tab, Shift, arrows), dark mode, Esc closes the panel, and Settings opens. Exit code 0 = pass.
+- CI runs it after bundling, takes screenshots (light and dark), and uploads the report and screenshots.
+- CI also starts a second copy and fails if it does not quit by itself.
