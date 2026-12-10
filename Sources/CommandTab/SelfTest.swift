@@ -52,6 +52,8 @@ final class SelfTest {
     ]
 
     func run() {
+        // Print each line at once, so a crash still shows how far the test got.
+        setvbuf(stdout, nil, _IOLBF, 0)
         log("screens: " + NSScreen.screens.map { NSStringFromRect($0.frame) }.joined(separator: ", "))
         step(2) {
             if AccessibilityPermission.isGranted {

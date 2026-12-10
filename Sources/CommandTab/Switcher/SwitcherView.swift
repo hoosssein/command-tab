@@ -43,20 +43,19 @@ struct SwitcherView: View {
     }
 
     /// Tiles fill the grid row by row from the top left, so ↑ and ↓ keep the column.
+    /// The grid is built from values first: SwiftUI can still run the content of an old grid row after the rows
+    /// changed, so the content must never index into `model.rows` or build ranges from the old count.
     private func tiles(_ metrics: PanelMetrics) -> some View {
-        let count = model.rows.count
-        let columns = max(model.grid.columns, 1)
-        let gridRows = (count + columns - 1) / columns
+        let lines = TileLine.lines(model.rows, columns: model.grid.columns)
         return VStack(alignment: .leading, spacing: metrics.spacing) {
-            ForEach(0..<gridRows, id: \.self) { gridRow in
+            ForEach(lines) { line in
                 HStack(spacing: metrics.spacing) {
-                    ForEach(gridRow * columns ..< min((gridRow + 1) * columns, count), id: \.self) { index in
-                        let row = model.rows[index]
-                        SwitcherTileView(row: row, thumbnail: model.thumbnails[row.id],
-                                         isSelected: index == model.selected, metrics: metrics)
-                            .id(row.id)
+                    ForEach(line.cells) { cell in
+                        SwitcherTileView(row: cell.row, thumbnail: model.thumbnails[cell.id],
+                                         isSelected: cell.index == model.selected, metrics: metrics)
+                            .id(cell.id)
                             .contentShape(Rectangle())
-                            .onTapGesture { onClick(index) }
+                            .onTapGesture { onClick(cell.index) }
                     }
                 }
             }
@@ -66,6 +65,26 @@ struct SwitcherView: View {
     private func scrollToSelection(_ proxy: ScrollViewProxy) {
         guard model.rows.indices.contains(model.selected) else { return }
         proxy.scrollTo(model.rows[model.selected].id)
+    }
+}
+
+/// UI layer: one row of tiles, and its tiles with their position in the list.
+struct TileLine: Identifiable {
+    struct Cell: Identifiable {
+        let index: Int
+        let row: SwitcherRow
+        var id: ItemID { row.id }
+    }
+
+    let id: Int
+    let cells: [Cell]
+
+    static func lines(_ rows: [SwitcherRow], columns: Int) -> [TileLine] {
+        let columns = max(columns, 1)
+        let cells = rows.enumerated().map { Cell(index: $0.offset, row: $0.element) }
+        return stride(from: 0, to: cells.count, by: columns).map { start in
+            TileLine(id: start / columns, cells: Array(cells[start ..< min(start + columns, cells.count)]))
+        }
     }
 }
 

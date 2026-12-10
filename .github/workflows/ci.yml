@@ -76,6 +76,12 @@ jobs:
           cat build/selftest.txt || echo "No report written"
           echo "--- app log (unified logging) ---"
           log show --last 3m --info --predicate 'subsystem == "app.commandtab.CommandTab"' --style compact | tail -40 || true
+          if [ "$STATUS" -gt 1 ]; then
+            # Not a test failure (1) but a crash: print the crashed thread from the crash report.
+            sleep 5
+            CRASH=$(ls -t ~/Library/Logs/DiagnosticReports/CommandTab*.ips 2>/dev/null | head -1)
+            if [ -n "$CRASH" ]; then python3 scripts/crash-summary.py "$CRASH" || true; else echo "No crash report found"; fi
+          fi
           if [ "$DUPLICATE" -ne 0 ]; then exit 1; fi
           exit "$STATUS"
       - name: Upload smoke test results

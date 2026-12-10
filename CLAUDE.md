@@ -18,6 +18,7 @@ When you change behavior or a default, update the KB page in the same change.
 | `Sources/CommandTab/` | UI + controller | App entry, `SwitcherController`, panel, SwiftUI views, status item, permission and settings windows, self-test. |
 | `Tests/SwitcherCoreTests/` | tests | XCTest. |
 | `scripts/bundle.sh` | build | Wraps the release binary into `Command Tab.app` and zips it. |
+| `scripts/crash-summary.py` | CI | Prints the crashed thread of a crash report when the UI smoke test crashes. |
 | `.github/workflows/` | CI | `ci.yml` (every push), `release.yml` (tags `v*`). |
 
 ## Commands
@@ -55,3 +56,5 @@ log show --last 30m --info --predicate 'subsystem == "app.commandtab.CommandTab"
 - A panel that is 0 × 0 looks like "nothing happens". The switcher panel size is computed from the row count, not
   from SwiftUI's fitting size. CI's UI smoke test checks the size.
 - CI is the only macOS compiler for cloud sessions: push and read the `macos` job log for build errors.
+- In SwiftUI `ForEach` content, never index into a model array or build a range from its old count: SwiftUI can run
+  the content of a removed item after the array shrank, which traps. Build value items first (see `TileLine`).

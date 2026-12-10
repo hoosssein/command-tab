@@ -87,4 +87,6 @@ CGEvent tap ──► KeyMapping ──► KeyRouter (pure) ──► SwitcherCo
 - Steps run strictly in order: a late step waits for the one before it. Checks after a key run one main-queue
   turn later, after the key's commands.
 - CI runs it after bundling, takes screenshots (light list, dark list, tiles), and uploads the report and screenshots.
+  If the app crashes, CI prints the crashed thread from the crash report (`scripts/crash-summary.py`).
+  The report lines are printed as they happen, so a crash still shows the last passed step.
 - CI also starts a second copy and fails if it does not quit by itself.
