@@ -74,7 +74,14 @@ struct SettingsView: View {
         self.onRecording = onRecording
     }
 
-    private static let delays: [(String, Int)] = [("Immediately", 0), ("0.1 s", 100), ("0.2 s", 200), ("0.3 s", 300), ("0.5 s", 500)]
+    private struct Delay: Hashable {
+        let label: String
+        let ms: Int
+    }
+
+    private static let delays = [Delay(label: "Immediately", ms: 0), Delay(label: "0.1 s", ms: 100),
+                                 Delay(label: "0.2 s", ms: 200), Delay(label: "0.3 s", ms: 300),
+                                 Delay(label: "0.5 s", ms: 500)]
 
     var body: some View {
         Form {
@@ -100,10 +107,10 @@ struct SettingsView: View {
 
             Section("General") {
                 Picker("Show the list after", selection: $config.showDelayMs) {
-                    ForEach(Self.delays, id: \.1) { item in
-                        Text(item.0).tag(item.1)
+                    ForEach(Self.delays, id: \.self) { delay in
+                        Text(delay.label).tag(delay.ms)
                     }
-                    if !Self.delays.contains(where: { $0.1 == config.showDelayMs }) {
+                    if !Self.delays.contains(where: { $0.ms == config.showDelayMs }) {
                         Text("\(config.showDelayMs) ms").tag(config.showDelayMs)
                     }
                 }

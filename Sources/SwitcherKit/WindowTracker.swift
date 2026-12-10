@@ -139,7 +139,7 @@ public final class WindowTracker {
         windowMRU.seed(order.map { ItemID(pid: $0.pid, window: $0.window) })
         var pids: [Int32] = []
         if let front = NSWorkspace.shared.frontmostApplication?.processIdentifier { pids.append(front) }
-        pids += order.map(\.pid)
+        pids += order.map { $0.pid }
         appMRU.seed(pids)
     }
 
